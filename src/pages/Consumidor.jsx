@@ -1,13 +1,17 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import Layout from '../components/Layout'
 import Icono from '../components/Icono'
 import { Estado, Estadistica, Miniatura, Confirmacion } from '../components/Ui'
-import { productos, categorias, misSolicitudes, pesos } from '../data/datos'
+import { categorias, pesos } from '../data/datos'
+import { useProductos } from '../hooks/useProductos'
+import { useSolicitudesRecibidas } from '../hooks/useSolicitudesRecibidas'
+import { useMisSolicitudes } from '../hooks/useMisSolicitudes'
 
 const botonSolicitudes = <Link to="/mis-solicitudes" className="btn-primario self-start">Mis solicitudes</Link>
 
 export function Catalogo() {
+  const { productos } = useProductos()
   const [params] = useSearchParams()
   const [categoria, setCategoria] = useState(null)
   const [busqueda, setBusqueda] = useState('')
@@ -78,9 +82,19 @@ export function Catalogo() {
 export function DetalleProducto() {
   const { id } = useParams()
   const navegar = useNavigate()
-  const p = productos.find((x) => x.id === Number(id)) || productos[1]
+  const { productos } = useProductos()
+  const { recibir } = useSolicitudesRecibidas()
+  const { agregar } = useMisSolicitudes()
+  const p = productos.find((x) => x.id === Number(id)) || productos[0]
   const [kilos, setKilos] = useState(3)
   const excede = kilos > p.disponible
+
+  const enviar = () => {
+    const total = kilos * p.precio
+    recibir({ comprador: 'Cliente AgriMarket', producto: p.nombre, cantidad: kilos, total })
+    agregar({ producto: p.nombre, productor: p.productor, cantidad: kilos, total })
+    navegar('/solicitud-enviada', { state: { p, kilos } })
+  }
 
   return (
     <Layout rol="consumidor" titulo="Detalle del producto" descripcion="Conoce el producto y a quien lo cultiva antes de hacer tu pedido." activo="/catalogo">
@@ -103,7 +117,7 @@ export function DetalleProducto() {
         </div>
 
         <div className="mt-6 flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
-          <button disabled={excede} onClick={() => navegar('/solicitud-enviada', { state: { p, kilos } })} className="btn-primario">Enviar solicitud</button>
+          <button disabled={excede} onClick={enviar} className="btn-primario">Enviar solicitud</button>
           <Link to="/catalogo" className="btn-secundario">Volver al catálogo</Link>
         </div>
         <p className="mt-4 text-xs text-gris">El pago y la entrega se acuerdan directamente con el productor.</p>
@@ -113,15 +127,17 @@ export function DetalleProducto() {
 }
 
 export function SolicitudEnviada() {
-  const p = productos[1]
+  const { state } = useLocation()
+  if (!state?.p) return <Navigate to="/catalogo" replace />
+  const { p, kilos } = state
   return (
     <Layout rol="consumidor" titulo="Solicitud enviada" descripcion="Tu pedido ya le llegó al productor." activo="/mis-solicitudes">
       <Confirmacion titulo="Tu solicitud fue enviada" texto="El productor revisará tu pedido y te avisaremos cuando lo acepte.">
         <div className="mt-6 flex w-full max-w-md items-center gap-4 rounded-xl bg-crema p-4 text-left">
           <Miniatura icono={p.icono} imagen={p.imagen} alt={p.nombre} />
           <div>
-            <p className="font-semibold">{p.nombre}, 3 kg, {pesos(p.precio)} / kg</p>
-            <p className="text-sm text-gris">{p.productor} · Total: {pesos(9000)}</p>
+            <p className="font-semibold">{p.nombre}, {kilos} kg, {pesos(p.precio)} / kg</p>
+            <p className="text-sm text-gris">{p.productor} · Total: {pesos(kilos * p.precio)}</p>
             <Estado valor="Pendiente" />
           </div>
         </div>
@@ -135,6 +151,7 @@ export function SolicitudEnviada() {
 }
 
 export function MisSolicitudes() {
+  const { solicitudes: misSolicitudes } = useMisSolicitudes()
   return (
     <Layout rol="consumidor" titulo="Mis solicitudes" descripcion="Revisa si el productor ya aceptó tu pedido.">
       <ul className="space-y-3">
